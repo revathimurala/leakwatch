@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isUser() {
+      return request.auth != null;
+    }
+
+    // Each citizen/admin has one profile doc, keyed by their auth uid.
+    match /users/{userId} {
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow read: if isUser();
+      allow update: if request.auth != null && request.auth.uid == userId;
+      allow delete: if isAdmin();
+    }
+
+    // Reports are publicly readable for transparency (anyone can see what's
+    // been reported and its status). Only the reporting citizen can create
+    // their own report, and only authorities can update or remove one.
+    match /reports/{reportId} {
+      allow read: if true;
+      allow create: if isUser() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'Pending';
+      allow update: if isUser() && (request.auth.uid == resource.data.userId || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Anyone can send a message to the water department, but only
+    // authorities can read or remove the inbox.
+    match /messages/{messageId} {
+      allow create: if true;
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+  }
+}

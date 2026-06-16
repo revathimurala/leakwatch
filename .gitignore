@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.DS_Store
+*.local
+SETUP_GUIDE.md 
+QUICKSTART.md 
+ADMIN_SETUP.md
+storage.rules
