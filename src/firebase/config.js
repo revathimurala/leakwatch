@@ -17,4 +17,7 @@ const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
 export const db = getFirestore(app)
 export const storage = getStorage(app)
+// Cap retry timeouts so an unavailable bucket or CORS block never causes a 10-minute hang
+storage.maxUploadRetryTime = 2500
+storage.maxOperationRetryTime = 2500
 export default app
