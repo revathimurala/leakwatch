@@ -46,9 +46,9 @@ export default function ReportLeakage() {
     const toastId = toast.loading('Optimizing image…')
     try {
       const compressed = await compressImage(file, {
-        maxWidth: 1280,
-        maxHeight: 1280,
-        quality: 0.8,
+        maxWidth: 1000,
+        maxHeight: 1000,
+        quality: 0.75,
       })
       setPhotoData(compressed)
       toast.success(`Photo ready (${compressed.compressedSizeFormatted})`, { id: toastId })
@@ -131,21 +131,29 @@ export default function ReportLeakage() {
       let finalPhotoURL = null
 
       if (photoData) {
-        setSubmitStatus('Uploading photo…')
+        setSubmitStatus('Attaching photo…')
         try {
-          // Attempt upload to Firebase Storage with explicit JPEG content type
-          const path = `reports/${currentUser.uid}/${Date.now()}_${photoData.file.name}`
-          const storageRef = ref(storage, path)
-          await uploadBytes(storageRef, photoData.blob, {
-            contentType: 'image/jpeg',
-          })
-          finalPhotoURL = await getDownloadURL(storageRef)
+          // Attempt Firebase Storage with a strict 2.5s timeout to prevent hanging if bucket is unprovisioned
+          const uploadToStorage = async () => {
+            const path = `reports/${currentUser.uid}/${Date.now()}_${photoData.file.name}`
+            const storageRef = ref(storage, path)
+            await uploadBytes(storageRef, photoData.blob, {
+              contentType: 'image/jpeg',
+            })
+            return await getDownloadURL(storageRef)
+          }
+
+          const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Storage timeout')), 2500)
+          )
+
+          finalPhotoURL = await Promise.race([uploadToStorage(), timeoutPromise])
         } catch (storageErr) {
           console.warn(
-            'Firebase Storage upload unavailable, falling back to direct Firestore storage:',
+            'Firebase Storage upload unavailable or timed out, saving compressed photo directly to report:',
             storageErr
           )
-          // Resilient fallback: save compressed base64 dataUrl directly into Firestore
+          // Instant resilient fallback: save compressed base64 dataUrl directly into Firestore
           finalPhotoURL = photoData.dataUrl
         }
       }
